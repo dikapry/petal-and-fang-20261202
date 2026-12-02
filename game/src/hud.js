@@ -227,63 +227,68 @@ export function drawTitleCard(context, game, time) {
   context.restore();
 }
 
-/** The game-over card: the sleeping flower, the final score, and how far the run got. */
+/** The game-over card: a dark panel over the garden, the sleeping flower, and the final score. */
 export function drawGameOverCard(context, game, time) {
   const { state } = game;
   context.save();
-  context.fillStyle = 'rgba(3,6,4,0.9)';
+  context.fillStyle = 'rgba(3,6,4,0.86)';
   context.fillRect(0, 0, FIELD.width, FIELD.height);
 
-  const glow = context.createRadialGradient(FIELD.width / 2, 430, 20, FIELD.width / 2, 430, 420);
-  glow.addColorStop(0, rgba(PALETTE.ember, 0.14));
-  glow.addColorStop(1, rgba(PALETTE.ember, 0));
-  context.fillStyle = glow;
-  context.fillRect(0, 0, FIELD.width, FIELD.height);
+  // One panel holds the whole card: it reads as a cabinet screen, not as text floating on moss.
+  const panelW = 780;
+  const panelH = 470;
+  const panelX = (FIELD.width - panelW) / 2;
+  const panelY = 138;
+  const panel = context.createLinearGradient(0, panelY, 0, panelY + panelH);
+  panel.addColorStop(0, 'rgba(18,28,21,0.94)');
+  panel.addColorStop(1, 'rgba(9,15,11,0.96)');
+  context.fillStyle = panel;
+  context.beginPath();
+  context.roundRect(panelX, panelY, panelW, panelH, 14);
+  context.fill();
+  context.strokeStyle = rgba(PALETTE.bone, 0.22);
+  context.lineWidth = 1.5;
+  context.stroke();
 
-  drawWiltedFlower(context, FIELD.width / 2, 232, clamp((state.time - state.overAt) / 0.8, 0, 1));
+  // A pair of ember rules at the panel's top edge.
+  context.fillStyle = rgba(PALETTE.ember, 0.85);
+  context.fillRect(panelX + 40, panelY, 120, 3);
+  context.fillRect(panelX + panelW - 160, panelY, 120, 3);
 
-  label(context, 'THE GARDEN SLEEPS', FIELD.width / 2, 390, {
+  drawWiltedFlower(context, FIELD.width / 2, panelY + 96, clamp((state.time - state.overAt) / 0.8, 0, 1));
+
+  label(context, 'THE GARDEN SLEEPS', FIELD.width / 2, panelY + 196, {
     align: 'center',
-    size: 15,
-    spacing: 9,
+    size: 16,
+    spacing: 10,
     color: PALETTE.boneDim,
   });
 
-  context.strokeStyle = rgba(PALETTE.ember, 0.5);
-  context.lineWidth = 1;
-  context.beginPath();
-  context.moveTo(FIELD.width / 2 - 220, 408);
-  context.lineTo(FIELD.width / 2 + 220, 408);
-  context.stroke();
-
-  context.fillStyle = 'rgba(4,7,5,0.72)';
-  context.beginPath();
-  context.roundRect(FIELD.width / 2 - 260, 418, 520, 122, 10);
-  context.fill();
-  context.strokeStyle = rgba(PALETTE.ember, 0.35);
-  context.lineWidth = 1;
-  context.stroke();
-
-  label(context, 'FINAL SCORE', FIELD.width / 2, 446, { align: 'center', size: 12, spacing: 7, color: PALETTE.gold });
-  shadowText(context, formatScore(state.score), FIELD.width / 2, 524, {
-    font: `700 82px ${FONT_MONO}`,
+  label(context, 'FINAL SCORE', FIELD.width / 2, panelY + 232, {
+    align: 'center',
+    size: 12,
+    spacing: 8,
+    color: PALETTE.gold,
+  });
+  shadowText(context, formatScore(state.score), FIELD.width / 2, panelY + 316, {
+    font: `700 96px ${FONT_MONO}`,
     color: PALETTE.bone,
-    glow: 0.6,
+    glow: 0.7,
   });
 
   if (state.newBest) {
     context.save();
-    context.translate(FIELD.width / 2 + 250, 466);
-    context.rotate(-0.08);
+    context.translate(FIELD.width / 2 + 252, panelY + 258);
+    context.rotate(-0.09);
     context.strokeStyle = PALETTE.gold;
-    context.fillStyle = rgba(PALETTE.gold, 0.14);
+    context.fillStyle = rgba(PALETTE.gold, 0.16);
     context.lineWidth = 1.5;
     context.beginPath();
-    context.roundRect(-52, -20, 104, 38, 5);
+    context.roundRect(-56, -21, 112, 40, 5);
     context.fill();
     context.stroke();
     context.restore();
-    label(context, 'NEW BEST', FIELD.width / 2 + 250, 472, {
+    label(context, 'NEW BEST', FIELD.width / 2 + 252, panelY + 265, {
       align: 'center',
       size: 12,
       spacing: 3,
@@ -299,17 +304,17 @@ export function drawGameOverCard(context, game, time) {
     ['BEST', formatScore(state.best)],
   ];
   stats.forEach(([head, value], index) => {
-    const x = FIELD.width / 2 + (index - 1.5) * 214;
-    label(context, head, x, 572, { align: 'center', size: 10, spacing: 3 });
-    shadowText(context, value, x, 610, { font: `700 30px ${FONT_MONO}`, color: PALETTE.bone, glow: 0 });
+    const x = FIELD.width / 2 + (index - 1.5) * 186;
+    label(context, head, x, panelY + 366, { align: 'center', size: 10, spacing: 3 });
+    shadowText(context, value, x, panelY + 404, { font: `700 32px ${FONT_MONO}`, color: PALETTE.bone, glow: 0 });
   });
 
   const pulse = 0.5 + 0.5 * Math.sin(time * 2.8);
   context.save();
-  context.globalAlpha = pulse;
-  label(context, 'CLICK TO REPLANT', FIELD.width / 2, 674, {
+  context.globalAlpha = 0.55 + 0.45 * pulse;
+  label(context, 'CLICK TO REPLANT', FIELD.width / 2, panelY + 452, {
     align: 'center',
-    size: 17,
+    size: 16,
     spacing: 7,
     color: PALETTE.goldPale,
     weight: '700',
