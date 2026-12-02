@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PETAL &amp; FANG — a garden arcade game</title>
+    <meta name="description" content="A carnivorous flower, a long tongue, and a garden full of beetles. An original single-screen arcade game." />
+    <style>
+      :root { color-scheme: dark; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: #05070a;
+        overflow: hidden;
+        font-family: Georgia, "Times New Roman", serif;
+      }
+      #stage {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: min(100vw, calc(100vh * 16 / 9));
+        height: min(100vh, calc(100vw * 9 / 16));
+        display: block;
+        background: #060a07;
+        cursor: none;
+        touch-action: none;
+      }
+      #boot {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: #f2e8d5;
+        letter-spacing: 0.3em;
+        font-size: 13px;
+        opacity: 0.65;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage" width="1280" height="720" aria-label="Petal and Fang, an arcade game played with the mouse and the space bar"></canvas>
+    <div id="boot">A GARDEN ARCADE</div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
