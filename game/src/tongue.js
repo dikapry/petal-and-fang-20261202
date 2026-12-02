@@ -17,6 +17,8 @@ export function createTongue() {
     cooldown: 0,
     wobble: 0,
     taut: 0.4,
+    aimX: 640,
+    aimY: 180,
     tipX: 0,
     tipY: 0,
     prevX: 0,
@@ -41,6 +43,8 @@ export function createTongue() {
   function setAim(mouth, x, y) {
     const dx = x - mouth.x;
     const dy = y - mouth.y;
+    state.aimX = x;
+    state.aimY = y;
     if (Math.hypot(dx, dy) > 6) state.angle = Math.atan2(dy, dx);
     if (state.phase === IDLE) {
       const tip = tipOf(mouth);
@@ -58,7 +62,10 @@ export function createTongue() {
     state.length = 0;
     state.struck.clear();
     state.wobble = 1;
-    state.reach = TONGUE.maxLength;
+    // A short reach for a near bug and a long one for a far bug: the tongue is quick when the
+    // threat is close, which is exactly when speed matters.
+    const wanted = Math.hypot(state.aimX - mouth.x, state.aimY - mouth.y) + 34;
+    state.reach = clamp(wanted, 120, TONGUE.maxLength);
     const tip = tipOf(mouth);
     state.prevX = mouth.x;
     state.prevY = mouth.y;

@@ -303,7 +303,7 @@ export function createGame(seed, audio) {
   }
 
   function bugInterval() {
-    return Math.max(0.42, 1.52 - state.wave * 0.086) * range(random, 0.8, 1.18);
+    return Math.max(0.46, 1.72 - state.wave * 0.082) * range(random, 0.82, 1.2);
   }
 
   function beeInterval() {

@@ -103,7 +103,7 @@ export function updateBug(bug, dt, mouth, time) {
     bug.trail = bug.trail.filter((point) => point.life > 0);
   }
 
-  if (dist <= 96) return 'bite';
+  if (dist <= 86) return 'bite';
   return null;
 }
 

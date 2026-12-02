@@ -60,9 +60,9 @@ export const BEE = { speed: 118, radius: 23, touch: 92, pollinate: 60, stingPena
 
 /** hp, radius, speed, how wide the weave is, and what a kill is worth before the combo. */
 export const BUG_TYPES = {
-  crawler: { hp: 1, radius: 25, speed: 70, sway: 26, score: 10 },
-  armored: { hp: 2, radius: 30, speed: 48, sway: 18, score: 30 },
-  golden: { hp: 1, radius: 21, speed: 104, sway: 40, score: 70 },
+  crawler: { hp: 1, radius: 25, speed: 60, sway: 26, score: 10 },
+  armored: { hp: 2, radius: 30, speed: 41, sway: 18, score: 30 },
+  golden: { hp: 1, radius: 21, speed: 92, sway: 40, score: 70 },
 };
 
 export const WAVE = { bugs: 12, seconds: 30, nightEvery: 5 };
