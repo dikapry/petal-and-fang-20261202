@@ -1,0 +1,6 @@
+[
+  { "name": "1-cover.jpg", "scene": "cover", "query": "?scene=cover&seed=1", "size": [1280, 720], "note": "Wave 7, combo x6, a long snap at a golden beetle, a shellback close to the maw." },
+  { "name": "2-swarm.jpg", "scene": "swarm", "query": "?scene=swarm&seed=1", "size": [1280, 720], "note": "Night bloom at wave 12: nine beetles, three bees, combo x9, two petals left." },
+  { "name": "3-gameover.jpg", "scene": "gameover", "query": "?scene=gameover&seed=1", "size": [1280, 720], "note": "The withered bloom, final score 42,875, best 61,320, wave reached 11." },
+  { "name": "4-title.jpg", "scene": "title", "query": "?scene=title&seed=1", "size": [1280, 720], "note": "Title, rule line and begin button over the moonlit garden." }
+]

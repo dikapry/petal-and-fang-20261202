@@ -8,7 +8,7 @@ import { TAU, clamp, pick, range } from './utils.js';
 const SPECIES = {
   crawler: {
     body: [PALETTE.teal, PALETTE.violet, PALETTE.emerald, PALETTE.rust],
-    shell: ['#9ff0e2', '#cfbdf0', '#a9e9bd', '#f2a97e'],
+    shell: ['#7fd6c9', '#b8a4dd', '#8fd6a5', '#e08a63'],
   },
   armored: {
     body: [PALETTE.steel],
@@ -59,7 +59,7 @@ export function createBug(type, spawn, wave, random) {
     flash: 0,
     cracked: false,
     dead: false,
-    scale: range(random, 1.04, 1.18),
+    scale: range(random, 1.04, 1.16),
     trail: [],
     trailTimer: 0,
     danger: 0,
@@ -103,7 +103,7 @@ export function updateBug(bug, dt, mouth, time) {
     bug.trail = bug.trail.filter((point) => point.life > 0);
   }
 
-  if (dist <= 86) return 'bite';
+  if (dist <= 96) return 'bite';
   return null;
 }
 
@@ -207,7 +207,7 @@ function drawCrawler(context, bug, time) {
 }
 
 function drawArmored(context, bug, time) {
-  context.fillStyle = bug.cracked ? '#4d5644' : '#5f6b4d';
+  context.fillStyle = bug.cracked ? '#5a654c' : '#73805c';
   context.beginPath();
   context.ellipse(0, 1, 18, 22, 0, 0, TAU);
   context.fill();
@@ -265,16 +265,6 @@ function drawArmored(context, bug, time) {
 }
 
 function drawGolden(context, bug, time) {
-  for (let index = 0; index < bug.trail.length; index += 1) {
-    const point = bug.trail[index];
-    context.globalAlpha = clamp(point.life / 0.42, 0, 1) * 0.5;
-    context.fillStyle = PALETTE.gold;
-    context.beginPath();
-    context.arc(point.x, point.y, 2.4, 0, TAU);
-    context.fill();
-  }
-  context.globalAlpha = 1;
-
   const shine = 0.5 + 0.5 * Math.sin(time * 7 + bug.phase);
   context.fillStyle = '#6e4a12';
   context.beginPath();
@@ -354,6 +344,16 @@ function drawDanger(context, bug, time) {
 }
 
 export function drawBug(context, bug, time) {
+  // A soft halo in the bug's own jewel tone separates it from the dark leaves.
+  context.save();
+  context.globalAlpha = bug.type === 'golden' ? 0.3 : 0.2;
+  context.fillStyle = bug.type === 'golden' ? PALETTE.goldPale : bug.body;
+  context.shadowBlur = 22;
+  context.shadowColor = bug.type === 'golden' ? PALETTE.gold : bug.body;
+  context.beginPath();
+  context.arc(bug.x, bug.y, bug.radius * 1.15, 0, TAU);
+  context.fill();
+  context.restore();
   drawShadow(context);
   for (let index = 0; index < bug.trail.length; index += 1) {
     const point = bug.trail[index];

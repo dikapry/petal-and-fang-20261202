@@ -1,76 +1,88 @@
-// config.js — every number and colour the garden uses, in one place. The screen is fixed at
-// 1280x720 and the page letterboxes it, so all sizes here are logical pixels.
+// Every tuning number, colour and typeface in one place. The playfield is a fixed 1280x720
+// logical garden; the renderer scales it to the window, so no rule depends on the screen size.
 
 export const FIELD = { width: 1280, height: 720 };
 
-/** Botanical noir: ink and moss, bone and ember, gold for what is worth risking a petal on. */
-export const PALETTE = {
-  ink: '#070b08',
-  moss: '#12201a',
-  mossDeep: '#0a120d',
-  leaf: '#1d3326',
-  leafLit: '#2c4a33',
-  bone: '#f2e8d5',
-  boneDeep: '#d8cbb0',
-  boneDim: '#a99e88',
-  ember: '#e4572e',
-  emberHot: '#ff7a44',
-  gold: '#f2b134',
-  goldPale: '#ffd98a',
-  teal: '#37bdaa',
-  emerald: '#4fbf7c',
-  violet: '#9270c4',
-  rust: '#cf6a3c',
-  steel: '#4f86ab',
-  danger: '#d7263d',
-  amber: '#ffb703',
-};
+/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+export const STEP = 1 / 60;
 
-export const FONT_SERIF = 'Georgia, "Times New Roman", serif';
-export const FONT_MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-
-/** Where the bloom sits. The maw is the point every bug crawls toward. */
+/** The flower head and its maw. The tongue is rooted at the mouth, not the bloom's centre. */
 export const FLOWER = {
   x: 640,
-  mouthY: 534,
-  stemY: 700,
-  biteRadius: 96,
-  petals: 9,
-};
-
-/** The tongue: one thick vine, a bulb at the tip, and a hard cooldown so a snap is a choice. */
-export const TONGUE = {
-  maxLength: 620,
-  outSpeed: 2500,
-  backSpeed: 2350,
-  cooldown: 0.19,
-  catchRadius: 17,
-  widthBase: 22,
-  widthTip: 6,
+  y: 436,
+  mouthY: 452,
+  head: 96,
+  potTop: 624,
+  potBase: 708,
+  sway: 0.028,
 };
 
 export const LIVES = 3;
+export const PETAL_COUNT = 6;
 
-export const COMBO = { max: 9, window: 4.2 };
-
-/** A catch inside this radius of the maw pays half again: the scoring system rewards risk. */
-export const CLOSE_CALL = 150;
-
-export const BEE = { speed: 118, radius: 23, touch: 92, pollinate: 60, stingPenalty: 1 };
-
-/** hp, radius, speed, how wide the weave is, and what a kill is worth before the combo. */
-export const BUG_TYPES = {
-  crawler: { hp: 1, radius: 25, speed: 60, sway: 26, score: 10 },
-  armored: { hp: 2, radius: 30, speed: 41, sway: 18, score: 30 },
-  golden: { hp: 1, radius: 21, speed: 92, sway: 40, score: 70 },
+export const TONGUE = {
+  maxLength: 432,
+  minLength: 56,
+  extend: 0.12,
+  retract: 0.18,
+  cooldown: 0.22,
+  catchRadius: 24,
+  tipRadius: 11,
 };
+
+export const COMBO = { max: 9, window: 3.5 };
+export const CLOSE_CALL = 90;
 
 export const WAVE = { bugs: 12, seconds: 30, nightEvery: 5 };
 
-export const BEST_KEY = 'petal-and-fang.best.v1';
+/** One bug's shape, pace and price. `sway` is how hard it weaves on its way in. */
+export const BUG_TYPES = {
+  crawler: { hp: 1, speed: 58, radius: 17, score: 10, sway: 26, name: 'beetle' },
+  armored: { hp: 2, speed: 43, radius: 21, score: 25, sway: 15, name: 'shellback' },
+  golden: { hp: 1, speed: 122, radius: 15, score: 50, sway: 64, name: 'golden beetle' },
+};
 
-/** The four staged frames the screenshots are taken from: every one is the real renderer. */
-export const SHOT_SCENES = ['title', 'cover', 'swarm', 'gameover'];
+/** The bee is never food. Touching it with the tongue costs a petal; letting it reach the maw pays. */
+export const BEE = { radius: 18, speed: 182, pollinate: 25, touch: 54 };
 
-/** Pointer-space alias used by input.js. */
-export const VIEW = FIELD;
+export const PALETTE = {
+  ink: '#0b0f0c',
+  moss: '#16241a',
+  bone: '#f2e8d5',
+  ember: '#e4572e',
+  gold: '#f2b134',
+  teal: '#2a9d8f',
+  amber: '#ffb703',
+  danger: '#d7263d',
+  // Derived shades, all mixed from the seven above.
+  inkSoft: '#111a13',
+  leafDeep: '#0d1710',
+  leaf: '#14251a',
+  leafLit: '#1e3524',
+  leafEdge: '#29452f',
+  stem: '#1c3524',
+  stemLit: '#2d5135',
+  pot: '#6d3327',
+  potDark: '#47221c',
+  potLit: '#8a4433',
+  soil: '#20150f',
+  boneDim: '#c9bca1',
+  boneDeep: '#9e907a',
+  coral: '#ff7d8a',
+  coralDeep: '#c9455a',
+  goldPale: '#ffe0a1',
+  tealPale: '#7fd6c9',
+  steel: '#8d9a7a',
+  violet: '#7a5fa8',
+  emerald: '#3f9e63',
+  rust: '#b04a2f',
+};
+
+export const FONT_SERIF = 'Georgia, "Times New Roman", serif';
+export const FONT_MONO = '"Courier New", "Lucida Console", monospace';
+
+/** Where the best score is kept between visits (this browser only). */
+export const BEST_KEY = 'petal-and-fang.best';
+
+/** The width of the contact-sheet-friendly HUD margins. */
+export const HUD = { margin: 34 };

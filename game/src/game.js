@@ -303,7 +303,7 @@ export function createGame(seed, audio) {
   }
 
   function bugInterval() {
-    return Math.max(0.46, 1.72 - state.wave * 0.082) * range(random, 0.82, 1.2);
+    return Math.max(0.42, 1.52 - state.wave * 0.086) * range(random, 0.8, 1.18);
   }
 
   function beeInterval() {
@@ -417,12 +417,19 @@ export function createGame(seed, audio) {
         }
       }
 
+      // A bee is only stung by the tongue's bulb, not by the vine's length: the rule is about
+      // aiming at a bee, and a bee crossing behind a snap must never cost a petal.
+      const bulbX = tip.tipX - tongue.state.dirX * 40;
+      const bulbY = tip.tipY - tongue.state.dirY * 40;
+      const bloom = mouth();
       for (let index = 0; index < bees.length; index += 1) {
         const bee = bees[index];
-        if (bee.dead || tip.struck.has(`bee-${index}`)) continue;
-        const reach = bee.radius + TONGUE.catchRadius;
-        if (pointSegmentDistance(bee.x, bee.y, tip.prevX, tip.prevY, tip.tipX, tip.tipY) <= reach) {
-          tip.struck.add(`bee-${index}`);
+        if (bee.dead || tip.struck.has(bee)) continue;
+        // Inside the bloom a bee is pollinating, not a target: the maw is not part of the snap.
+        if (distance(bee.x, bee.y, bloom.x, bloom.y) < 104) continue;
+        const reach = bee.radius + 7;
+        if (pointSegmentDistance(bee.x, bee.y, bulbX, bulbY, tip.tipX, tip.tipY) <= reach) {
+          tip.struck.add(bee);
           bee.dead = true;
           particles.emit('pollen', bee.x, bee.y, 8, { color: '#ffb703' });
           damage('STUNG', bee.x, bee.y);
@@ -524,7 +531,6 @@ export function createGame(seed, audio) {
       bee.y = y;
       bee.baseY = y;
       bee.dir = angle > Math.PI / 2 || angle < -Math.PI / 2 ? -1 : 1;
-      bee.polled = pollen;
       bee.pollen = pollen;
       bee.heading = angle;
       bee.amp = 0;
@@ -538,8 +544,6 @@ export function createGame(seed, audio) {
       state.best = 12480;
       flower.update(0.016, 3.2);
       decorateTitle();
-      placeBee(1064, 196, false, Math.PI);
-      bees.length = 0;
       return;
     }
 
@@ -555,23 +559,22 @@ export function createGame(seed, audio) {
       state.waveTime = 12.6;
       state.time = 18.2;
       flower.update(0.016, state.time);
-      const target = place('armored', 396, 402, 7, { cracked: true });
-      target.cracked = true;
-      place('golden', 928, 212, 7);
-      place('crawler', 274, 306, 7);
-      place('crawler', 812, 528, 7);
-      place('armored', 886, 336, 7);
-      place('crawler', 596, 262, 7);
-      place('crawler', 1002, 470, 7);
+      place('armored', 488, 512, 7, { cracked: true });
+      const target = place('golden', 928, 246, 7);
+      place('crawler', 306, 338, 7);
+      place('crawler', 782, 590, 7);
+      place('armored', 862, 372, 7);
       placeBee(1046, 452, true, Math.PI);
       placeBee(1096, 286, false, Math.PI * 0.92);
+      // A long diagonal snap: the tongue is the clearest read of what the player does.
       const angle = Math.atan2(target.y - mouth().y, target.x - mouth().x);
-      tongue.pose(mouth(), angle, 286, 0.72, 'extend');
-      particles.emit('pollen', target.x, target.y, 12, { color: '#ffe0a1' });
-      particles.emit('ring', target.x, target.y, 1, { radius: 14, grow: 160, life: 0.7, color: '#f2e8d5', width: 2 });
-      particles.pop('+180', target.x, target.y - 40, { color: '#ffe0a1', size: 30 });
-      particles.pop('x6', target.x + 74, target.y - 12, { color: '#f2b134', size: 19 });
-      particles.emit('pollen', 690, 470, 10, { color: '#f2b134' });
+      const reach = Math.hypot(target.x - mouth().x, target.y - mouth().y) - 10;
+      tongue.pose(mouth(), angle, reach, 0.84, 'extend');
+      particles.emit('pollen', target.x, target.y, 14, { color: '#ffe0a1' });
+      particles.emit('ring', target.x, target.y, 1, { radius: 14, grow: 170, life: 0.7, color: '#f2e8d5', width: 2 });
+      particles.pop('+150', target.x, target.y - 40, { color: '#ffe0a1', size: 28 });
+      particles.emit('pollen', 720, 386, 8, { color: '#f2b134' });
+      particles.emit('pollen', 604, 514, 6, { color: '#f2b134' });
       return;
     }
 

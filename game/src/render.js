@@ -1,108 +1,128 @@
-// render.js — the camera. It composes one frame from the game's state: the garden, the
-// creatures, the tongue, the bloom, the particles, the reticle, then the glass (HUD and cards).
+// The one painter. It owns the canvas scaling and letterbox, applies screen shake, then composes
+// background, flower, bugs, bees, tongue, particles, vignette and HUD in that order. The title,
+// pause and game-over cards are painted over the same game view, never as a separate mock-up.
 
 import { FIELD, PALETTE } from './config.js';
-import { TAU, clamp, distance, rgba } from './utils.js';
-import { createBackground } from './background.js';
-import { drawFlower } from './flower.js';
-import { drawAim, drawTongue } from './tongue.js';
+import { TAU, clamp } from './utils.js';
+import { drawBackground, drawVignette } from './background.js';
 import { drawBug } from './bugs.js';
 import { drawBee } from './bees.js';
-import { drawBanner, drawGameOverCard, drawHud, drawPauseCard, drawTitleCard } from './hud.js';
+import { drawGameOver, drawHud, drawPaused, drawTitle } from './hud.js';
+import { SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './game.js';
 
-/** The living scene, painted back to front so the bloom sits in front of what it eats. */
-function drawWorld(context, game, time) {
-  const { state, flower, tongue, particles, bugs, bees, decorBugs, decorBee } = game;
+export function createRenderer(canvas) {
+  const context = canvas.getContext('2d', { alpha: false });
+  const view = { scale: 1, x: 0, y: 0, dpr: 1 };
 
-  const creatures = decorBee ? [...bugs, ...decorBugs] : [...bugs, ...decorBugs];
-  creatures.sort((a, b) => a.y - b.y);
-  for (const bug of creatures) drawBug(context, bug, time);
-
-  for (const bee of bees) drawBee(context, bee, time);
-  if (decorBee) drawBee(context, decorBee, time);
-
-  if (state.screen !== 'title') drawTongue(context, tongue, flower.mouth(), time);
-  drawFlower(context, flower, time);
-  particles.draw(context);
-}
-
-/** The reticle names what a snap would touch: ember for a beetle, danger red for a bee. */
-function drawReticle(context, game, time) {
-  if (game.state.screen !== 'play') return;
-  const { state, bugs, bees, tongue } = game;
-  let mode = 'empty';
-  for (const bee of bees) {
-    if (distance(state.aimX, state.aimY, bee.x, bee.y) <= bee.radius + 16) mode = 'bee';
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(1, Math.round(window.innerWidth * dpr));
+    const height = Math.max(1, Math.round(window.innerHeight * dpr));
+    canvas.width = width;
+    canvas.height = height;
+    view.dpr = dpr;
+    view.scale = Math.min(width / FIELD.width, height / FIELD.height);
+    view.x = (width - FIELD.width * view.scale) / 2;
+    view.y = (height - FIELD.height * view.scale) / 2;
   }
-  if (mode === 'empty') {
-    for (const bug of bugs) {
-      if (distance(state.aimX, state.aimY, bug.x, bug.y) <= bug.radius + 18) mode = 'bug';
-    }
+
+  /** Pointer position in the fixed 1280x720 field, whatever the window size. */
+  function toField(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const pixelX = (clientX - rect.left) * (canvas.width / rect.width);
+    const pixelY = (clientY - rect.top) * (canvas.height / rect.height);
+    return {
+      x: (pixelX - view.x) / view.scale,
+      y: (pixelY - view.y) / view.scale,
+    };
   }
-  drawAim(context, state.aimX, state.aimY, mode, clamp(tongue.state.cooldown / 0.19, 0, 1), time);
-}
 
-/** The red bloom of a bite: one frame of colour that decays fast, drawn over the world. */
-function drawFlash(context, game) {
-  if (game.state.flash <= 0.01) return;
-  context.globalAlpha = game.state.flash * 0.34;
-  context.fillStyle = game.state.flashColor;
-  context.fillRect(0, 0, FIELD.width, FIELD.height);
-  context.globalAlpha = 1;
-}
-
-/** The near-death warning: a thin red pulse around the frame at the last petal. */
-function drawDangerVignette(context, game, time) {
-  if (game.state.lives > 1 || game.state.screen !== 'play') return;
-  const pulse = 0.16 + 0.12 * Math.sin(time * 4.2);
-  const gradient = context.createRadialGradient(
-    FIELD.width / 2,
-    FIELD.height / 2,
-    FIELD.height * 0.34,
-    FIELD.width / 2,
-    FIELD.height / 2,
-    FIELD.height * 0.78,
-  );
-  gradient.addColorStop(0, 'rgba(0,0,0,0)');
-  gradient.addColorStop(1, rgba(PALETTE.danger, pulse));
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, FIELD.width, FIELD.height);
-}
-
-/** One frame, whole: world, glass, card. The camera shake moves the world, never the HUD. */
-export function createRenderer() {
-  const background = createBackground();
-
-  function draw(context, game, time) {
+  function drawScene(game, time, shake) {
     const { state } = game;
-    const shake = state.shake;
-    const shakeX = shake > 0 ? Math.sin(time * 84) * 13 * shake : 0;
-    const shakeY = shake > 0 ? Math.cos(time * 71) * 10 * shake : 0;
-
     context.save();
-    context.clearRect(0, 0, FIELD.width, FIELD.height);
-    context.translate(shakeX, shakeY);
-    background.draw(context, time, state.night);
-    drawWorld(context, game, time);
-    drawReticle(context, game, time);
+    if (shake > 0.001) {
+      const amount = shake * 13;
+      context.translate(Math.sin(time * 91) * amount, Math.cos(time * 77) * amount * 0.7);
+    }
+    drawBackground(context, time, state.night);
+    game.flower.draw(context, time);
+    for (let index = 0; index < game.bugs.length; index += 1) drawBug(context, game.bugs[index], time);
+    for (let index = 0; index < game.bees.length; index += 1) drawBee(context, game.bees[index], time);
+    if (state.screen === SCREEN_PLAY) game.tongue.draw(context, game.mouth(), time);
+    game.particles.draw(context);
     context.restore();
 
-    drawDangerVignette(context, game, time);
-    drawFlash(context, game);
+    drawVignette(context);
 
-    if (state.screen === 'title') {
-      drawTitleCard(context, game, time);
+    // A low-life warning rim: the garden itself turns red when only one petal is left.
+    if (state.screen === SCREEN_PLAY && state.lives === 1) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+      const rim = context.createRadialGradient(
+        FIELD.width / 2,
+        FIELD.height / 2,
+        260,
+        FIELD.width / 2,
+        FIELD.height / 2,
+        720,
+      );
+      rim.addColorStop(0, 'rgba(215, 38, 61, 0)');
+      rim.addColorStop(1, `rgba(215, 38, 61, ${0.07 + pulse * 0.05})`);
+      context.fillStyle = rim;
+      context.fillRect(0, 0, FIELD.width, FIELD.height);
+    }
+  }
+
+  function drawTitleScene(game, time) {
+    drawBackground(context, time, 0.15);
+    game.flower.draw(context, time);
+    for (let index = 0; index < game.decorBugs.length; index += 1) {
+      drawBug(context, game.decorBugs[index], time);
+    }
+    if (game.decorBee) drawBee(context, game.decorBee, time);
+    drawVignette(context);
+    drawTitle(context, game, time);
+  }
+
+  function draw(game, time) {
+    const { state } = game;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.fillStyle = PALETTE.ink;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
+    context.imageSmoothingEnabled = true;
+
+    if (state.screen === SCREEN_TITLE) {
+      drawTitleScene(game, time);
       return;
     }
 
-    drawHud(context, game);
-    drawBanner(context, game);
+    drawScene(game, time, state.shake);
 
-    if (state.screen === 'paused') drawPauseCard(context);
-    if (state.screen === 'over') drawGameOverCard(context, game, time);
+    if (state.screen === SCREEN_OVER) {
+      drawGameOver(context, game, time);
+    } else {
+      drawHud(context, game, time);
+      if (state.screen === SCREEN_PAUSED) drawPaused(context);
+    }
+
+    if (state.flash > 0.001) {
+      context.globalAlpha = clamp(state.flash, 0, 1) * 0.35;
+      context.fillStyle = state.flashColor;
+      context.fillRect(0, 0, FIELD.width, FIELD.height);
+      context.globalAlpha = 1;
+    }
+
+    // A thin ember border sits inside the letterbox, so the field reads as a cabinet screen.
+    context.strokeStyle = 'rgba(228, 87, 46, 0.16)';
+    context.lineWidth = 2;
+    context.strokeRect(1, 1, FIELD.width - 2, FIELD.height - 2);
+    context.beginPath();
+    context.arc(FIELD.width / 2, FIELD.height - 10, 2, 0, TAU);
+    context.fillStyle = 'rgba(228, 87, 46, 0.4)';
+    context.fill();
   }
 
-  return { draw };
+  resize();
+  window.addEventListener('resize', resize);
+  return { draw, resize, toField, view };
 }
-
-export { TAU };

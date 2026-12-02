@@ -1,344 +1,307 @@
-// hud.js — everything that is written on the glass: the score row, the petal lives, the combo
-// meter, the wave banner, and the three cards (title, pause, game over).
+// The interface: score at the top, wave and best at the right, three petal lives at the left, the
+// combo and the tongue's cooldown at the right, and the title, pause and game-over cards. Text is
+// Georgia or a system monospace; nothing is loaded, so the HUD is sharp in a shrunk contact sheet.
 
-import { FIELD, FONT_MONO, FONT_SERIF, PALETTE, WAVE } from './config.js';
-import { clamp, distance, formatScore, pad2, rgba } from './utils.js';
-import { drawWiltedFlower } from './flower.js';
+import { FIELD, FONT_MONO, FONT_SERIF, HUD, LIVES, PALETTE } from './config.js';
+import { clamp, petalPath, roundRectPath, spacedText } from './utils.js';
 
-/** A letterspaced label: the cabinet's small-caps voice, used for every heading. */
-export function label(context, text, x, y, { size = 12, color = PALETTE.boneDim, align = 'left', spacing = 5, weight = '600' } = {}) {
-  context.save();
-  context.font = `${weight} ${size}px ${FONT_MONO}`;
+function label(context, text, x, y, size, color, align = 'left', spacing = 2.2) {
+  context.font = `${size}px ${FONT_MONO}`;
   context.fillStyle = color;
   context.textBaseline = 'alphabetic';
-  const widths = [...text].map((character) => context.measureText(character).width);
-  const total = widths.reduce((sum, w) => sum + w, 0) + spacing * (widths.length - 1);
-  let cursor = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
-  for (let index = 0; index < text.length; index += 1) {
-    context.fillText(text[index], cursor, y);
-    cursor += widths[index] + spacing;
-  }
-  context.restore();
-  return total;
+  spacedText(context, text, x, y, spacing, align);
 }
 
-/** A big number with a cast shadow and an optional glow: the score must win against the garden. */
-export function shadowText(context, text, x, y, { font, color, align = 'center', glow = 0.5 }) {
-  context.save();
-  context.font = font;
-  context.textAlign = align;
-  context.textBaseline = 'alphabetic';
-  context.fillStyle = rgba('#000000', 0.55);
-  context.fillText(text, x + 2, y + 3);
-  if (glow > 0) {
-    context.shadowColor = rgba(color, 0.7);
-    context.shadowBlur = 22 * glow;
-  }
+function num(value) {
+  return value.toLocaleString('en-US');
+}
+
+function rule(context, x, y, width, color, alpha = 0.7) {
+  context.globalAlpha = alpha;
   context.fillStyle = color;
-  context.fillText(text, x, y);
-  context.restore();
+  context.fillRect(x - width / 2, y, width, 1.4);
+  context.globalAlpha = 1;
 }
 
-/** The HUD: score at the top, wave at the top right, petals and combo in the bottom corners. */
-export function drawHud(context, game) {
-  const { state } = game;
-
-  const scrim = context.createLinearGradient(0, 0, 0, 132);
-  scrim.addColorStop(0, 'rgba(3,7,5,0.82)');
-  scrim.addColorStop(1, 'rgba(3,7,5,0)');
-  context.fillStyle = scrim;
-  context.fillRect(0, 0, FIELD.width, 132);
-
-  label(context, 'SCORE', FIELD.width / 2, 34, { align: 'center', size: 12, spacing: 7 });
-  shadowText(context, formatScore(state.score), FIELD.width / 2, 88, {
-    font: `700 62px ${FONT_MONO}`,
-    color: PALETTE.bone,
-    glow: 0.35,
-  });
-
-  label(context, 'BEST', 40, 34, { size: 11, spacing: 5 });
-  shadowText(context, formatScore(state.best), 40, 66, {
-    font: `700 24px ${FONT_MONO}`,
-    color: PALETTE.boneDim,
-    align: 'left',
-    glow: 0,
-  });
-
-  label(context, 'WAVE', FIELD.width - 44, 34, { size: 11, spacing: 5, align: 'right' });
-  shadowText(context, pad2(state.wave), FIELD.width - 44, 78, {
-    font: `700 44px ${FONT_MONO}`,
-    color: state.night > 0.05 ? PALETTE.gold : PALETTE.bone,
-    align: 'right',
-    glow: 0.45,
-  });
-
-  // How far this wave has come: bugs eaten against the wave's own quota.
-  const progress = clamp(state.waveBugs / WAVE.bugs, 0, 1);
-  context.fillStyle = rgba(PALETTE.bone, 0.16);
-  context.fillRect(FIELD.width - 198, 94, 154, 5);
-  context.fillStyle = state.night > 0.05 ? PALETTE.gold : PALETTE.ember;
-  context.fillRect(FIELD.width - 198, 94, 154 * progress, 5);
-
-  // Petal lives, bottom left, drawn as the flower's own petals.
-  label(context, 'PETALS', 46, 630, { size: 11, spacing: 5 });
-  for (let index = 0; index < 3; index += 1) {
-    const filled = index < state.lives;
-    context.save();
-    context.translate(62 + index * 40, 664);
-    context.rotate(-0.5);
-    const gradient = context.createLinearGradient(0, 0, 32, 0);
-    if (filled) {
-      gradient.addColorStop(0, PALETTE.bone);
-      gradient.addColorStop(0.6, '#f7edda');
-      gradient.addColorStop(1, '#c8b795');
-    } else {
-      gradient.addColorStop(0, '#2a2a25');
-      gradient.addColorStop(1, '#1a1a17');
-    }
+function petalIcon(context, x, y, size, active) {
+  context.save();
+  context.translate(x, y);
+  context.rotate(-0.35);
+  if (active) {
+    const gradient = context.createLinearGradient(0, -size, 0, size * 0.4);
+    gradient.addColorStop(0, '#fff8ea');
+    gradient.addColorStop(0.7, PALETTE.bone);
+    gradient.addColorStop(1, PALETTE.boneDim);
     context.fillStyle = gradient;
-    context.beginPath();
-    context.moveTo(0, 0);
-    context.quadraticCurveTo(12, -15, 32, 0);
-    context.quadraticCurveTo(12, 15, 0, 0);
-    context.fill();
-    context.strokeStyle = filled ? rgba('#4a3c2a', 0.75) : rgba('#3a3a33', 0.6);
-    context.lineWidth = 1.6;
-    context.stroke();
-    context.restore();
+  } else {
+    context.fillStyle = 'rgba(22, 36, 26, 0.7)';
   }
-
-  // Combo, bottom right, with the decay bar so a slipping chain is visible before it breaks.
-  const comboTint = state.combo >= 7 ? PALETTE.gold : state.combo >= 4 ? PALETTE.emberHot : PALETTE.bone;
-  label(context, 'COMBO', FIELD.width - 44, 630, { size: 11, spacing: 5, align: 'right' });
-  shadowText(context, `x${state.combo}`, FIELD.width - 44, 676, {
-    font: `700 40px ${FONT_MONO}`,
-    color: comboTint,
-    align: 'right',
-    glow: state.combo >= 4 ? 0.55 : 0.2,
-  });
-  const comboBar = state.combo > 1 ? clamp(state.comboTimer / 4.2, 0, 1) : 0;
-  context.fillStyle = rgba(PALETTE.bone, 0.14);
-  context.fillRect(FIELD.width - 198, 690, 154, 4);
-  context.fillStyle = comboTint;
-  context.fillRect(FIELD.width - 198, 690, 154 * comboBar, 4);
-
-  if (state.screen === 'title') return;
-
-  label(context, 'SNAP', FIELD.width / 2, 690, { align: 'center', size: 10, spacing: 4, color: rgba(PALETTE.boneDim, 0.55) });
-}
-
-/** The wave banner: WAVE 7 or NIGHT BLOOM, sliding in above the score line. */
-export function drawBanner(context, game) {
-  const { banner, bannerSub, bannerTimer } = game.state;
-  if (!banner || bannerTimer <= 0) return;
-  const alpha = clamp(bannerTimer / 0.7, 0, 1) * clamp(1 - (bannerTimer - 2.2) / 0.6, 0, 1);
-  const night = banner === 'NIGHT BLOOM';
-  context.save();
-  context.globalAlpha = clamp(alpha, 0, 1);
-  shadowText(context, banner, FIELD.width / 2, 176, {
-    font: `700 46px ${FONT_SERIF}`,
-    color: night ? PALETTE.gold : PALETTE.bone,
-    glow: 0.9,
-  });
-  if (bannerSub) {
-    label(context, bannerSub.toUpperCase(), FIELD.width / 2, 202, {
-      align: 'center',
-      size: 12,
-      spacing: 4,
-      color: rgba(night ? PALETTE.goldPale : PALETTE.boneDim, 0.9),
-    });
+  petalPath(context, size * 1.55, size * 0.64);
+  context.fill();
+  context.strokeStyle = active ? 'rgba(11, 15, 12, 0.6)' : 'rgba(158, 144, 122, 0.4)';
+  context.lineWidth = 1.6;
+  context.stroke();
+  if (active) {
+    context.globalAlpha = 0.45;
+    context.strokeStyle = PALETTE.ember;
+    context.lineWidth = 1.2;
+    context.beginPath();
+    context.moveTo(0, -size * 0.2);
+    context.lineTo(0, -size * 1.18);
+    context.stroke();
   }
   context.restore();
+  context.globalAlpha = 1;
 }
 
-/** The title card: the name, the one rule, and the door in. */
-export function drawTitleCard(context, game, time) {
-  const { state } = game;
-  context.save();
-  const wash = context.createLinearGradient(0, 0, 0, FIELD.height);
-  wash.addColorStop(0, 'rgba(3,7,5,0.88)');
-  wash.addColorStop(0.55, 'rgba(3,7,5,0.46)');
-  wash.addColorStop(1, 'rgba(3,7,5,0.12)');
-  context.fillStyle = wash;
-  context.fillRect(0, 0, FIELD.width, FIELD.height);
-
-  label(context, 'A GARDEN ARCADE', FIELD.width / 2, 128, { align: 'center', size: 13, spacing: 10, color: PALETTE.gold });
-
-  // PETAL & FANG, set in one line with an ember ampersand between the two words.
+function scoreBlock(context, state) {
   context.save();
   context.textAlign = 'center';
+  label(context, 'SCORE', FIELD.width / 2, 27, 12, 'rgba(242, 232, 213, 0.62)', 'center', 4);
+  context.font = `700 48px ${FONT_SERIF}`;
+  context.textAlign = 'center';
   context.textBaseline = 'alphabetic';
-  context.font = `700 92px ${FONT_SERIF}`;
-  context.fillStyle = rgba('#000000', 0.6);
-  context.fillText('PETAL', FIELD.width / 2 - 232, 266);
-  context.fillText('FANG', FIELD.width / 2 + 216, 266);
+  context.fillStyle = 'rgba(4, 7, 5, 0.65)';
+  context.fillText(num(state.score), FIELD.width / 2 + 2, 82);
   context.fillStyle = PALETTE.bone;
-  context.shadowColor = rgba(PALETTE.bone, 0.3);
-  context.shadowBlur = 26;
-  context.fillText('PETAL', FIELD.width / 2 - 234, 262);
-  context.fillText('FANG', FIELD.width / 2 + 214, 262);
-  context.shadowBlur = 20;
-  context.shadowColor = rgba(PALETTE.ember, 0.9);
-  context.font = `700 62px ${FONT_SERIF}`;
-  context.fillStyle = PALETTE.ember;
-  context.fillText('&', FIELD.width / 2 - 6, 258);
-  context.restore();
-
-  label(context, 'SNAP THE BEETLES · LET THE BEES PASS', FIELD.width / 2, 318, {
-    align: 'center',
-    size: 12,
-    spacing: 5,
-    color: PALETTE.boneDim,
-  });
-
-  const items = [
-    ['MOVE', 'to aim the tongue'],
-    ['CLICK', 'to snap'],
-    ['MIND', 'a bee costs a petal'],
-  ];
-  items.forEach(([head, sub], index) => {
-    const x = FIELD.width / 2 + (index - 1) * 292;
-    context.strokeStyle = rgba(PALETTE.bone, 0.15);
-    context.lineWidth = 1;
-    context.beginPath();
-    context.roundRect(x - 116, 372, 232, 72, 8);
-    context.stroke();
-    label(context, head, x, 402, { align: 'center', size: 15, spacing: 6, color: PALETTE.bone });
-    label(context, sub.toUpperCase(), x, 424, { align: 'center', size: 10, spacing: 2.5 });
-  });
-
-  const pulse = 0.55 + 0.45 * Math.sin(time * 2.6);
-  context.save();
-  context.globalAlpha = pulse;
-  label(context, 'CLICK TO BEGIN', FIELD.width / 2, 618, {
-    align: 'center',
-    size: 20,
-    spacing: 8,
-    color: PALETTE.goldPale,
-    weight: '700',
-  });
-  context.restore();
-
-  label(context, `BEST ${formatScore(state.best)}`, FIELD.width / 2, 654, {
-    align: 'center',
-    size: 11,
-    spacing: 4,
-  });
+  context.fillText(num(state.score), FIELD.width / 2, 80);
+  rule(context, FIELD.width / 2, 92, 128, PALETTE.ember, 0.85);
   context.restore();
 }
 
-/** The game-over card: a dark panel over the garden, the sleeping flower, and the final score. */
-export function drawGameOverCard(context, game, time) {
-  const { state } = game;
+function waveBlock(context, state) {
   context.save();
-  context.fillStyle = 'rgba(3,6,4,0.86)';
-  context.fillRect(0, 0, FIELD.width, FIELD.height);
+  context.textAlign = 'right';
+  label(context, 'WAVE', FIELD.width - HUD.margin, 28, 12, 'rgba(242, 232, 213, 0.62)', 'right', 3.4);
+  context.font = `700 32px ${FONT_SERIF}`;
+  context.fillStyle = PALETTE.bone;
+  context.fillText(String(state.wave).padStart(2, '0'), FIELD.width - HUD.margin, 62);
+  label(context, `BEST ${num(state.best)}`, FIELD.width - HUD.margin, 82, 11, 'rgba(242, 232, 213, 0.5)', 'right', 1.4);
+  context.restore();
+}
 
-  // One panel holds the whole card: it reads as a cabinet screen, not as text floating on moss.
-  const panelW = 780;
-  const panelH = 470;
-  const panelX = (FIELD.width - panelW) / 2;
-  const panelY = 138;
-  const panel = context.createLinearGradient(0, panelY, 0, panelY + panelH);
-  panel.addColorStop(0, 'rgba(18,28,21,0.94)');
-  panel.addColorStop(1, 'rgba(9,15,11,0.96)');
-  context.fillStyle = panel;
-  context.beginPath();
-  context.roundRect(panelX, panelY, panelW, panelH, 14);
-  context.fill();
-  context.strokeStyle = rgba(PALETTE.bone, 0.22);
-  context.lineWidth = 1.5;
-  context.stroke();
+function livesBlock(context, state) {
+  context.save();
+  label(context, 'PETALS', HUD.margin, 626, 12, 'rgba(242, 232, 213, 0.62)', 'left', 3);
+  for (let index = 0; index < LIVES; index += 1) {
+    petalIcon(context, HUD.margin + 17 + index * 38, 668, 19, index < state.lives);
+  }
+  context.restore();
+}
 
-  // A pair of ember rules at the panel's top edge.
-  context.fillStyle = rgba(PALETTE.ember, 0.85);
-  context.fillRect(panelX + 40, panelY, 120, 3);
-  context.fillRect(panelX + panelW - 160, panelY, 120, 3);
+function comboBlock(context, state, tongue) {
+  const right = FIELD.width - HUD.margin;
+  const left = right - 172;
+  context.save();
+  label(context, 'COMBO', right, 618, 12, 'rgba(242, 232, 213, 0.62)', 'right', 3);
+  const hot = state.combo > 1;
+  context.font = `700 ${hot ? 42 : 34}px ${FONT_SERIF}`;
+  context.textAlign = 'right';
+  context.fillStyle = hot ? PALETTE.gold : 'rgba(242, 232, 213, 0.45)';
+  context.fillText(`x${state.combo}`, right, 663);
 
-  drawWiltedFlower(context, FIELD.width / 2, panelY + 96, clamp((state.time - state.overAt) / 0.8, 0, 1));
-
-  label(context, 'THE GARDEN SLEEPS', FIELD.width / 2, panelY + 196, {
-    align: 'center',
-    size: 16,
-    spacing: 10,
-    color: PALETTE.boneDim,
-  });
-
-  label(context, 'FINAL SCORE', FIELD.width / 2, panelY + 232, {
-    align: 'center',
-    size: 12,
-    spacing: 8,
-    color: PALETTE.gold,
-  });
-  shadowText(context, formatScore(state.score), FIELD.width / 2, panelY + 316, {
-    font: `700 96px ${FONT_MONO}`,
-    color: PALETTE.bone,
-    glow: 0.7,
-  });
-
-  if (state.newBest) {
-    context.save();
-    context.translate(FIELD.width / 2 + 252, panelY + 258);
-    context.rotate(-0.09);
-    context.strokeStyle = PALETTE.gold;
-    context.fillStyle = rgba(PALETTE.gold, 0.16);
-    context.lineWidth = 1.5;
-    context.beginPath();
-    context.roundRect(-56, -21, 112, 40, 5);
-    context.fill();
-    context.stroke();
-    context.restore();
-    label(context, 'NEW BEST', FIELD.width / 2 + 252, panelY + 265, {
-      align: 'center',
-      size: 12,
-      spacing: 3,
-      color: PALETTE.goldPale,
-      weight: '700',
-    });
+  // The combo window: drains to empty over 3.5 s without a meal.
+  const ratio = hot ? clamp(state.comboTimer / 3.5, 0, 1) : 0;
+  context.fillStyle = 'rgba(242, 232, 213, 0.12)';
+  context.fillRect(left, 674, 172, 4);
+  if (hot) {
+    context.fillStyle = PALETTE.gold;
+    context.fillRect(left, 674, 172 * ratio, 4);
   }
 
-  const stats = [
-    ['WAVE REACHED', pad2(state.wave)],
-    ['BUGS EATEN', String(state.bugsEaten)],
-    ['BEST COMBO', `x${state.bestCombo}`],
-    ['BEST', formatScore(state.best)],
-  ];
-  stats.forEach(([head, value], index) => {
-    const x = FIELD.width / 2 + (index - 1.5) * 186;
-    label(context, head, x, panelY + 366, { align: 'center', size: 10, spacing: 3 });
-    shadowText(context, value, x, panelY + 404, { font: `700 32px ${FONT_MONO}`, color: PALETTE.bone, glow: 0 });
-  });
-
-  const pulse = 0.5 + 0.5 * Math.sin(time * 2.8);
-  context.save();
-  context.globalAlpha = 0.55 + 0.45 * pulse;
-  label(context, 'CLICK TO REPLANT', FIELD.width / 2, panelY + 452, {
-    align: 'center',
-    size: 16,
-    spacing: 7,
-    color: PALETTE.goldPale,
-    weight: '700',
-  });
-  context.restore();
+  // The tongue's cooldown bar, and a word that flips when the snap is ready.
+  const ready = tongue.cooldownRatio();
+  label(context, 'SNAP', left, 700, 10, 'rgba(242, 232, 213, 0.48)', 'left', 2);
+  context.fillStyle = 'rgba(242, 232, 213, 0.12)';
+  context.fillRect(left + 46, 694, 126, 4);
+  context.fillStyle = ready >= 1 ? PALETTE.tealPale : PALETTE.coralDeep;
+  context.fillRect(left + 46, 694, 126 * ready, 4);
   context.restore();
 }
 
-/** The pause card is deliberately plain: the garden stays visible behind it. */
-export function drawPauseCard(context) {
+function muteIcon(context, muted) {
   context.save();
-  context.fillStyle = 'rgba(3,7,5,0.62)';
+  context.translate(32, 34);
+  context.strokeStyle = 'rgba(242, 232, 213, 0.45)';
+  context.lineWidth = 1.6;
+  context.beginPath();
+  context.moveTo(0, -4);
+  context.lineTo(4, -4);
+  context.lineTo(9, -9);
+  context.lineTo(9, 9);
+  context.lineTo(4, 4);
+  context.lineTo(0, 4);
+  context.closePath();
+  context.stroke();
+  context.beginPath();
+  context.arc(11, 0, 5, -0.9, 0.9);
+  context.stroke();
+  if (muted) {
+    context.strokeStyle = PALETTE.danger;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(-3, -10);
+    context.lineTo(15, 10);
+    context.stroke();
+  }
+  context.restore();
+}
+
+export function drawHud(context, game, time) {
+  const { state } = game;
+  scoreBlock(context, state);
+  waveBlock(context, state);
+  livesBlock(context, state);
+  comboBlock(context, state, game.tongue);
+  muteIcon(context, state.muted);
+
+  if (state.bannerTimer > 0) {
+    const total = state.banner === 'NIGHT BLOOM' ? 3.4 : 2.4;
+    const fadeIn = clamp((total - state.bannerTimer) / 0.25, 0, 1);
+    const fadeOut = clamp(state.bannerTimer / 0.5, 0, 1);
+    const alpha = Math.min(fadeIn, fadeOut);
+    context.save();
+    context.globalAlpha = alpha;
+    context.textAlign = 'center';
+    context.fillStyle = 'rgba(7, 10, 8, 0.38)';
+    roundRectPath(context, FIELD.width / 2 - 258, 118, 516, 82, 8);
+    context.fill();
+    context.font = `700 38px ${FONT_SERIF}`;
+    context.fillStyle = state.banner === 'NIGHT BLOOM' ? PALETTE.gold : PALETTE.bone;
+    context.fillText(state.banner, FIELD.width / 2, 158);
+    label(context, state.bannerSub.toUpperCase(), FIELD.width / 2, 182, 11, 'rgba(242, 232, 213, 0.7)', 'center', 2.4);
+    rule(context, FIELD.width / 2, 192, 92, state.banner === 'NIGHT BLOOM' ? PALETTE.gold : PALETTE.ember, 0.7);
+    context.restore();
+  }
+  context.globalAlpha = 1;
+}
+
+function titleFlowerGlow(context) {
+  const glow = context.createRadialGradient(640, 470, 40, 640, 470, 330);
+  glow.addColorStop(0, 'rgba(228, 87, 46, 0.16)');
+  glow.addColorStop(1, 'rgba(228, 87, 46, 0)');
+  context.fillStyle = glow;
+  context.fillRect(280, 180, 720, 540);
+}
+
+export function drawTitle(context, game, time) {
+  const { state } = game;
+  titleFlowerGlow(context);
+
+  context.save();
+  context.textAlign = 'center';
+  // A soft dark plate keeps the title readable over the moonlit leaves.
+  const plate = context.createLinearGradient(0, 52, 0, 300);
+  plate.addColorStop(0, 'rgba(5, 9, 6, 0.72)');
+  plate.addColorStop(0.7, 'rgba(5, 9, 6, 0.42)');
+  plate.addColorStop(1, 'rgba(5, 9, 6, 0)');
+  context.fillStyle = plate;
+  context.fillRect(0, 0, FIELD.width, 320);
+
+  label(context, 'A GARDEN ARCADE GAME', FIELD.width / 2, 92, 12, PALETTE.gold, 'center', 5.4);
+
+  context.font = `700 84px ${FONT_SERIF}`;
+  context.textAlign = 'center';
+  context.textBaseline = 'alphabetic';
+  context.fillStyle = 'rgba(3, 5, 3, 0.8)';
+  spacedText(context, 'PETAL & FANG', FIELD.width / 2 + 3, 178, 3);
+  context.fillStyle = PALETTE.bone;
+  spacedText(context, 'PETAL & FANG', FIELD.width / 2, 175, 3);
+
+  context.font = `italic 22px ${FONT_SERIF}`;
+  context.fillStyle = PALETTE.boneDim;
+  context.fillText('a garden arcade game', FIELD.width / 2, 211);
+  rule(context, FIELD.width / 2, 231, 124, PALETTE.ember, 0.8);
+
+  label(
+    context,
+    'MOVE TO AIM · CLICK TO SNAP · LET THE BEES PASS',
+    FIELD.width / 2,
+    266,
+    13,
+    'rgba(242, 232, 213, 0.86)',
+    'center',
+    2.2,
+  );
+  label(context, 'SNAP THE BEETLES · NEVER SNAP THE BEES', FIELD.width / 2, 292, 10, 'rgba(242, 232, 213, 0.42)', 'center', 2);
+
+  // The begin button breathes; clicking anywhere starts, this just says so.
+  const pulse = 0.5 + 0.5 * Math.sin(time * 2.4);
+  // A solid ink plate keeps the begin button legible over the pot and stem behind it.
+  context.fillStyle = 'rgba(6, 10, 7, 0.86)';
+  roundRectPath(context, FIELD.width / 2 - 164, 574, 328, 52, 7);
+  context.fill();
+  context.fillStyle = `rgba(228, 87, 46, ${0.14 + pulse * 0.1})`;
+  roundRectPath(context, FIELD.width / 2 - 160, 578, 320, 44, 5);
+  context.fill();
+  context.strokeStyle = `rgba(228, 87, 46, ${0.66 + pulse * 0.3})`;
+  context.lineWidth = 1.8;
+  roundRectPath(context, FIELD.width / 2 - 164, 574, 328, 52, 7);
+  context.stroke();
+  label(context, 'CLICK TO BEGIN', FIELD.width / 2, 606, 16, PALETTE.bone, 'center', 3.2);
+
+  label(context, `BEST ${num(state.best)}`, FIELD.width - HUD.margin, 694, 12, 'rgba(242, 232, 213, 0.75)', 'right', 1.6);
+  label(context, 'M · MUTE', HUD.margin, 694, 11, 'rgba(242, 232, 213, 0.4)', 'left', 1.6);
+  context.restore();
+}
+
+export function drawPaused(context) {
+  context.save();
+  context.fillStyle = 'rgba(5, 9, 6, 0.66)';
   context.fillRect(0, 0, FIELD.width, FIELD.height);
-  shadowText(context, 'PAUSED', FIELD.width / 2, FIELD.height / 2 - 6, {
-    font: `700 56px ${FONT_SERIF}`,
-    color: PALETTE.bone,
-    glow: 0.4,
-  });
-  label(context, 'CLICK OR PRESS P TO RESUME', FIELD.width / 2, FIELD.height / 2 + 40, {
-    align: 'center',
-    size: 12,
-    spacing: 5,
-  });
+  context.textAlign = 'center';
+  context.font = `700 58px ${FONT_SERIF}`;
+  context.fillStyle = PALETTE.bone;
+  context.fillText('PAUSED', FIELD.width / 2, 340);
+  label(context, 'P TO RESUME · R TO RESTART · M MUTE', FIELD.width / 2, 386, 13, 'rgba(242, 232, 213, 0.62)', 'center', 2.4);
+  rule(context, FIELD.width / 2, 362, 92, PALETTE.ember, 0.8);
   context.restore();
 }
 
-export { distance };
+export function drawGameOver(context, game, time) {
+  const { state } = game;
+  context.save();
+  const shade = context.createLinearGradient(0, 0, 0, FIELD.height);
+  shade.addColorStop(0, 'rgba(5, 8, 6, 0.86)');
+  shade.addColorStop(0.52, 'rgba(5, 8, 6, 0.42)');
+  shade.addColorStop(1, 'rgba(5, 8, 6, 0.62)');
+  context.fillStyle = shade;
+  context.fillRect(0, 0, FIELD.width, FIELD.height);
+
+  context.textAlign = 'center';
+  label(context, 'THE BLOOM IS CLOSED', FIELD.width / 2, 94, 11, 'rgba(242, 232, 213, 0.45)', 'center', 4.4);
+  context.font = `700 58px ${FONT_SERIF}`;
+  context.fillStyle = PALETTE.bone;
+  context.fillText('THE GARDEN SLEEPS', FIELD.width / 2, 154);
+  rule(context, FIELD.width / 2, 176, 150, PALETTE.ember, 0.75);
+
+  label(context, 'FINAL SCORE', FIELD.width / 2, 226, 12, 'rgba(242, 232, 213, 0.62)', 'center', 4.2);
+  context.font = `700 76px ${FONT_SERIF}`;
+  context.fillStyle = PALETTE.gold;
+  context.fillText(num(state.score), FIELD.width / 2, 300);
+  if (state.newBest) {
+    label(context, 'NEW BEST', FIELD.width / 2, 330, 11, PALETTE.gold, 'center', 3.2);
+  }
+
+  context.font = `700 17px ${FONT_MONO}`;
+  context.fillStyle = PALETTE.boneDim;
+  spacedText(context, `BEST ${num(state.best)}`, FIELD.width / 2 - 150, 372, 1.6, 'center');
+  spacedText(context, `WAVE REACHED ${state.wave}`, FIELD.width / 2 + 150, 372, 1.6, 'center');
+  context.strokeStyle = 'rgba(242, 232, 213, 0.18)';
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(FIELD.width / 2, 350);
+  context.lineTo(FIELD.width / 2, 384);
+  context.stroke();
+
+  const pulse = 0.5 + 0.5 * Math.sin(time * 2.4);
+  context.fillStyle = `rgba(228, 87, 46, ${0.1 + pulse * 0.08})`;
+  roundRectPath(context, FIELD.width / 2 - 168, 600, 336, 48, 6);
+  context.fill();
+  context.strokeStyle = `rgba(228, 87, 46, ${0.5 + pulse * 0.3})`;
+  context.lineWidth = 1.5;
+  context.stroke();
+  label(context, 'CLICK TO REPLANT', FIELD.width / 2, 630, 15, PALETTE.bone, 'center', 3);
+  label(context, 'R · INSTANT RESTART', FIELD.width / 2, 672, 10, 'rgba(242, 232, 213, 0.45)', 'center', 2.2);
+  context.restore();
+}

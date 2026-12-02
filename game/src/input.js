@@ -1,85 +1,87 @@
-// input.js — mouse aim, click-to-snap, and the handful of keys the cabinet needs.
-// Pointer coordinates are mapped into the game's own 1280x720 space, so the page can letterbox freely.
+// Keyboard and pointer input. Pointer position is read every frame for aiming; one-shot presses
+// are queued as bit flags and taken once by the loop, so a press between frames never disappears
+// and never fires twice. Space snaps and starts, R restarts, P pauses, M mutes.
 
-import { FIELD } from './config.js';
-import { clamp } from './utils.js';
+export const ACTION_PRIMARY = 1;
+export const ACTION_PAUSE = 2;
+export const ACTION_RESTART = 4;
+export const ACTION_MUTE = 8;
 
-export class Input {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.x = FIELD.width * 0.5;
-    this.y = FIELD.height * 0.45;
-    this.moved = false;
-    this.down = false;
-    this.pressed = false; // a snap was asked for this frame
-    this.keys = new Set();
-    this.keyPressed = new Set();
-    this.started = false;
+const PRIMARY_KEYS = new Set(['Space', 'Enter']);
+const PAUSE_KEYS = new Set(['KeyP', 'Escape']);
+const RESTART_KEYS = new Set(['KeyR']);
+const MUTE_KEYS = new Set(['KeyM']);
 
-    canvas.addEventListener('pointermove', (e) => this.pointTo(e));
-    canvas.addEventListener('pointerdown', (e) => {
-      this.pointTo(e);
-      this.down = true;
-      this.pressed = true;
-      this.started = true;
-      canvas.focus?.();
-      e.preventDefault();
-    });
-    window.addEventListener('pointerup', () => {
-      this.down = false;
-    });
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+export function createInput(target) {
+  let clientX = window.innerWidth / 2;
+  let clientY = window.innerHeight * 0.28;
+  let actions = 0;
+  let pointerDown = false;
+  let moved = false;
 
-    window.addEventListener('keydown', (e) => {
-      if (e.repeat) {
-        if (e.code === 'Space') e.preventDefault();
-        return;
-      }
-      this.started = true;
-      this.keys.add(e.code);
-      this.keyPressed.add(e.code);
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-      if (e.code === 'Space') this.pressed = true;
-    });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => {
-      this.keys.clear();
-      this.down = false;
-    });
+  function queue(action) {
+    actions |= action;
   }
 
-  pointTo(e) {
-    const r = this.canvas.getBoundingClientRect();
-    const sx = FIELD.width / (r.width || FIELD.width);
-    const sy = FIELD.height / (r.height || FIELD.height);
-    this.x = clamp((e.clientX - r.left) * sx, 0, FIELD.width);
-    this.y = clamp((e.clientY - r.top) * sy, 0, FIELD.height);
-    this.moved = true;
-  }
-
-  /** True once per physical press: the snap trigger used by the game loop. */
-  consumeSnap() {
-    const v = this.pressed;
-    this.pressed = false;
-    return v;
-  }
-
-  key(code) {
-    return this.keys.has(code);
-  }
-
-  /** True once per key-down, for restarts and one-shot toggles. */
-  consumeKey(code) {
-    if (this.keyPressed.has(code)) {
-      this.keyPressed.delete(code);
-      return true;
+  window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+      if (PRIMARY_KEYS.has(event.code) || PAUSE_KEYS.has(event.code)) event.preventDefault();
+      return;
     }
-    return false;
-  }
+    if (PRIMARY_KEYS.has(event.code)) {
+      queue(ACTION_PRIMARY);
+      event.preventDefault();
+    } else if (PAUSE_KEYS.has(event.code)) {
+      queue(ACTION_PAUSE);
+      event.preventDefault();
+    } else if (RESTART_KEYS.has(event.code)) {
+      queue(ACTION_RESTART);
+      event.preventDefault();
+    } else if (MUTE_KEYS.has(event.code)) {
+      queue(ACTION_MUTE);
+      event.preventDefault();
+    }
+  });
 
-  endFrame() {
-    this.keyPressed.clear();
-    this.pressed = false;
-    this.moved = false;
-  }
+  target.addEventListener('pointermove', (event) => {
+    const rect = target.getBoundingClientRect();
+    clientX = event.clientX;
+    clientY = event.clientY;
+    moved = true;
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+      // The pointer left the canvas: keep the last aim rather than snapping to a corner.
+      return;
+    }
+  });
+
+  target.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    clientX = event.clientX;
+    clientY = event.clientY;
+    pointerDown = true;
+    moved = true;
+    queue(ACTION_PRIMARY);
+    target.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  });
+
+  window.addEventListener('pointerup', () => {
+    pointerDown = false;
+  });
+
+  return {
+    /** The one-shot presses since the last call, as ACTION_* flags. */
+    takeActions() {
+      const taken = actions;
+      actions = 0;
+      return taken;
+    },
+    /** The latest pointer position in client pixels; the renderer converts it to field coords. */
+    pointer() {
+      return { x: clientX, y: clientY, moved };
+    },
+    isPointerDown() {
+      return pointerDown;
+    },
+  };
 }
