@@ -17,11 +17,11 @@ export const PALETTE = {
   emberHot: '#ff7a44',
   gold: '#f2b134',
   goldPale: '#ffd98a',
-  teal: '#2a9d8f',
-  emerald: '#3fa66a',
-  violet: '#7d5ba6',
-  rust: '#b4552f',
-  steel: '#3f6f8f',
+  teal: '#37bdaa',
+  emerald: '#4fbf7c',
+  violet: '#9270c4',
+  rust: '#cf6a3c',
+  steel: '#4f86ab',
   danger: '#d7263d',
   amber: '#ffb703',
 };
@@ -32,7 +32,7 @@ export const FONT_MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 /** Where the bloom sits. The maw is the point every bug crawls toward. */
 export const FLOWER = {
   x: 640,
-  mouthY: 566,
+  mouthY: 534,
   stemY: 700,
   biteRadius: 96,
   petals: 9,

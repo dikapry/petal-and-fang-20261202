@@ -8,7 +8,7 @@ import { TAU, clamp, pick, range } from './utils.js';
 const SPECIES = {
   crawler: {
     body: [PALETTE.teal, PALETTE.violet, PALETTE.emerald, PALETTE.rust],
-    shell: ['#7fd6c9', '#b8a4dd', '#8fd6a5', '#e08a63'],
+    shell: ['#9ff0e2', '#cfbdf0', '#a9e9bd', '#f2a97e'],
   },
   armored: {
     body: [PALETTE.steel],
@@ -59,7 +59,7 @@ export function createBug(type, spawn, wave, random) {
     flash: 0,
     cracked: false,
     dead: false,
-    scale: range(random, 0.94, 1.06),
+    scale: range(random, 1.04, 1.18),
     trail: [],
     trailTimer: 0,
     danger: 0,
